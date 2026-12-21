@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { CronTriggerEngine } from '../src/core.ts'
-import { assertLoopbackBindHost, verifyWebhookHmacSha256 } from '../src/guards.ts'
-import { apply } from '../src/index.ts'
+import { CronTriggerEngine } from '../lib/core.js'
+import { assertLoopbackBindHost, verifyWebhookHmacSha256 } from '../lib/guards.js'
+import { apply } from '../lib/index.js'
 
 const allow = { request: async () => ({ approved: true }) }
 
@@ -31,11 +31,11 @@ test('HMAC-SHA256 webhook verification and loopback-only binding enforced', () =
 
 test('readOnly hides mutating trigger tools and blocks tools/pre-execute', async () => {
   const registered: Array<{ name: string }> = []
-  let hook: ((p: { toolName?: string }) => void) | undefined
+  let hook: ((exec: { name: string; arguments?: unknown }, next: () => Promise<{ kind: 'allow' }>) => unknown) | undefined
   await apply({
     tools: { register: (t: { name: string }) => registered.push(t) },
-    on: (ev: string, fn: (p: { toolName?: string }) => void) => { if (ev === 'tools/pre-execute') hook = fn },
+    on: (ev: string, fn: (...args: any[]) => unknown) => { if (ev === 'tools/pre-execute') hook = fn as typeof hook },
   } as never)
   assert.deepEqual(registered.map((t) => t.name), ['trigger_list', 'trigger_history'])
-  assert.throws(() => hook?.({ toolName: 'trigger_create' }), /E_TRIGGER_PREEXEC_BLOCKED/)
+  await assert.rejects(async () => await hook?.({ name: 'trigger_create', arguments: {} }, async () => ({ kind: 'allow' as const })), /E_TRIGGER_PREEXEC_BLOCKED/)
 })
