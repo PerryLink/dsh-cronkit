@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="PerryLink Cron Triggers">
+  <rect width="128" height="128" rx="28" fill="#0b1020"/>
+  <rect x="10" y="10" width="108" height="108" rx="22" fill="#141b30" stroke="#f43f5e" stroke-width="3"/>
+  <circle cx="64" cy="64" r="34" fill="#1e293b" stroke="#fda4af" stroke-width="4"/>
+  <path d="M64 42v22l16 10" fill="none" stroke="#f43f5e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

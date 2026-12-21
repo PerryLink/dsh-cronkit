@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cron & Event Triggers",
+    "description": "Local Cron, fs.watch, and loopback HMAC webhook triggers with strict budget circuit breakers and re-entrancy locks."
+  }
+}

@@ -1,0 +1,10 @@
+- insert:
+    - id: perrylink-cron-triggers
+      name: 'dsh-cronkit'
+      config:
+        enabled: true
+        readOnly: true
+        webhookBindHost: 127.0.0.1
+        defaultMaxRunsPerHour: 12
+        defaultMaxTokensPerRun: 16000
+        defaultMaxDailyCostUsd: 2.0
