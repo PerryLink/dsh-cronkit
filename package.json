@@ -22,7 +22,9 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
+    "docs/*.md",
     "README.md",
+    "README-zh.md",
     "LICENSE"
   ],
   "dsh": {
