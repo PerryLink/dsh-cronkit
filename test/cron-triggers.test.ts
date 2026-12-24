@@ -33,6 +33,7 @@ test('readOnly hides mutating trigger tools and blocks tools/pre-execute', async
   const registered: Array<{ name: string }> = []
   let hook: ((exec: { name: string; arguments?: unknown }, next: () => Promise<{ kind: 'allow' }>) => unknown) | undefined
   await apply({
+    get: () => undefined,
     tools: { register: (t: { name: string }) => registered.push(t) },
     on: (ev: string, fn: (...args: any[]) => unknown) => { if (ev === 'tools/pre-execute') hook = fn as typeof hook },
   } as never)

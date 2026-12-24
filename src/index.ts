@@ -27,10 +27,7 @@ function defineTool<S extends ParameterSchemaSpec, R>(options: {
 }
 
 export const name = 'dsh-cronkit'
-export const inject = {
-  required: ['tools'] as const,
-  optional: ['approval'] as const,
-}
+export const inject = ['tools'] as const
 
 export interface CronTriggersContext extends Context {
   approval?: ApprovalGate
@@ -100,10 +97,10 @@ export function createTools(engine: CronTriggerEngine, config: CronTriggersConfi
     : [triggerList, triggerCreate, triggerToggle, triggerRunNow, triggerHistory]
 }
 
-export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTriggersConfig> = {}): Promise<CronTriggerEngine> {
+export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTriggersConfig> = {}): Promise<void> {
   const config: CronTriggersConfig = { ...DEFAULT_CRON_TRIGGERS_CONFIG, ...rawConfig }
   const engine = new CronTriggerEngine(config)
-  if (!config.enabled) return engine
+  if (!config.enabled) return
 
   ctx.on?.('tools/pre-execute', async (exec, next) => {
     if (exec.name && WRITE_TOOLS.has(exec.name) && config.readOnly) {
@@ -113,9 +110,8 @@ export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTri
   })
 
   const registerAll = () => {
-    for (const tool of createTools(engine, config, ctx.approval)) ctx.tools.register(tool)
+    for (const tool of createTools(engine, config, ctx.get('approval'))) ctx.tools.register(tool)
   }
   if (typeof ctx.effect === 'function') ctx.effect(() => { registerAll(); return () => {} })
   else registerAll()
-  return engine
 }
