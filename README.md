@@ -7,7 +7,7 @@ English | [简体中文](README-zh.md)
 **Local Cron, debounced `fs.watch`, and loopback `127.0.0.1` HMAC-SHA256 webhook event triggers for DeepSeek Harness with mandatory budget circuit breakers and re-entrancy locks.**
 
 <!-- automd:compat -->
-DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runtime dependencies
+DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runtime dependencies
 <!-- /automd:compat -->
 
 ## Overview
@@ -71,7 +71,7 @@ Configurable options include `enabled` (`true`), `readOnly` (`true`), `webhookBi
 
 ## Compatibility
 
-- **DeepSeek Harness**: `>=0.3.0-rc.4 <0.4.0-0`
+- **DeepSeek Harness**: `>=0.4.0-alpha.1 <0.5.0-0`
 - **Node.js**: `>=24.9.0 <25`
 - **Peer dependencies**: `@deepseek-ai/cordis ^4.2.1`, `@deepseek-ai/dsh-tools >=0.3.0-rc.4 <0.4.0-0`
 - **Runtime dependencies**: None (zero dependencies)
