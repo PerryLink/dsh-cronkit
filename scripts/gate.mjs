@@ -14,7 +14,16 @@ assert(pkg.engines?.node === '>=24.9.0 <25', 'G1: engines.node mismatch')
 assert(pkg.engines?.dsh === '>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0', 'G1: engines.dsh mismatch')
 assert(/id:\s*perrylink-cron-triggers\b/.test(patch), 'G2: cordis.patch.yml id mismatch')
 assert(pkg.dsh?.manifestVersion === 1 && pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'G3: Format 1 manifest invalid')
-assert(existsSync(path.join(root, 'locale', 'en.json')) && existsSync(path.join(root, 'locale', 'zh-CN.json')), 'G3: locale files missing')
+assert(existsSync(path.join(root, 'locale', 'en.json')) && existsSync(path.join(root, 'locale', 'zh.json')), 'G3: locale files missing')
+for (const lf of ['en.json', 'zh.json']) {
+  const lp = path.join(root, 'locale', lf)
+  if (existsSync(lp)) {
+    const loc = JSON.parse(readFileSync(lp, 'utf8'))
+    if (typeof loc?.meta?.detail === 'string' && loc.meta.detail.trim().length > 0) {
+      assert(existsSync(path.join(root, loc.meta.detail)), 'G3: DetailFailure - locale/' + lf + ' meta.detail missing: ' + loc.meta.detail)
+    }
+  }
+}
 assert(existsSync(path.join(root, 'icon.svg')) && statSync(path.join(root, 'icon.svg')).size <= 32 * 1024, 'G3: icon.svg invalid')
 assert(!pkg.scripts?.postinstall && !pkg.scripts?.install, 'G4: postinstall forbidden')
 
