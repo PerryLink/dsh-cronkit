@@ -97,10 +97,16 @@ export function createTools(engine: CronTriggerEngine, config: CronTriggersConfi
     : [triggerList, triggerCreate, triggerToggle, triggerRunNow, triggerHistory]
 }
 
+export interface NativeScheduleLike {
+  submit?(payload: { source: string; triggerId: string; prompt: string; workspaceId?: string }): Promise<unknown> | unknown
+}
+
 export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTriggersConfig> = {}): Promise<void> {
   const config: CronTriggersConfig = { ...DEFAULT_CRON_TRIGGERS_CONFIG, ...rawConfig }
   const engine = new CronTriggerEngine(config)
   if (!config.enabled) return
+
+  ctx.provide?.('perrylinkCronTriggers', engine)
 
   ctx.on?.('tools/pre-execute', async (exec, next) => {
     if (exec.name && WRITE_TOOLS.has(exec.name) && config.readOnly) {
@@ -109,9 +115,26 @@ export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTri
     return next()
   })
 
+  const approval = typeof ctx.get === 'function' ? ctx.get('approval') : ctx.approval
   const registerAll = () => {
-    for (const tool of createTools(engine, config, ctx.get('approval'))) ctx.tools.register(tool)
+    for (const tool of createTools(engine, config, approval)) ctx.tools.register(tool)
   }
   if (typeof ctx.effect === 'function') ctx.effect(() => { registerAll(); return () => {} })
   else registerAll()
+}
+
+/** Optional bridge forwarding a budgeted `dsh-cronkit` trigger into native DSH `ctx.schedule.submit()`. */
+export async function forwardTriggerToNativeSchedule(
+  ctx: Context,
+  trigger: { triggerId: string; prompt: string; workspaceId?: string },
+): Promise<boolean> {
+  const schedule = (typeof ctx.get === 'function' ? ctx.get('schedule' as never) : undefined) as NativeScheduleLike | undefined
+  if (!schedule || typeof schedule.submit !== 'function') return false
+  await schedule.submit({
+    source: 'dsh-cronkit',
+    triggerId: trigger.triggerId,
+    prompt: trigger.prompt,
+    workspaceId: trigger.workspaceId,
+  })
+  return true
 }
