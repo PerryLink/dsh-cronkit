@@ -7,7 +7,7 @@
 **面向 DeepSeek Harness 的本地事件触发器：支持 Cron 定时、防抖 `fs.watch` 与仅监听 `127.0.0.1` 的 HMAC-SHA256 Webhook，内置强制预算熔断与防重入锁。**
 
 <!-- automd:compat -->
-DSH `>=0.3.0-rc.4 <0.4.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · 零运行时依赖
+DSH `>=0.3.0-rc.4 <0.5.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · 零运行时依赖
 <!-- /automd:compat -->
 
 ## 简介
@@ -71,9 +71,9 @@ dsh plugin install dsh-cronkit
 
 ## 兼容性
 
-- **DeepSeek Harness**：`>=0.3.0-rc.4 <0.4.0-0`
+- **DeepSeek Harness**：`>=0.3.0-rc.4 <0.5.0-0`
 - **Node.js**：`>=24.9.0 <25`
-- **对等依赖**：`@deepseek-ai/cordis ^4.2.1`、`@deepseek-ai/dsh-tools >=0.3.0-rc.4 <0.4.0-0`
+- **对等依赖**：`@deepseek-ai/cordis ^4.2.1`、`@deepseek-ai/dsh-tools >=0.3.0-rc.4 <0.5.0-0`
 - **运行时依赖**：无（零依赖）
 
 ## 扩展与进阶
