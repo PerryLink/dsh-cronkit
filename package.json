@@ -1,6 +1,6 @@
 {
   "name": "dsh-cronkit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Local Cron, debounced fs.watch, and loopback 127.0.0.1 HMAC-SHA256 webhook event triggers for DeepSeek Harness with mandatory budget circuit breakers (maxRunsPerHour, maxTokensPerRun, maxDailyCost) and re-entrancy locks.",
   "type": "module",
   "main": "./lib/index.js",
