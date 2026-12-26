@@ -12,14 +12,17 @@ DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · Zero runt
 
 ## Overview
 
-`dsh-cronkit` (Cordis Row ID: `perrylink-cron-triggers`) lets DeepSeek Harness react to local schedules (Cron), debounced filesystem changes (`fs.watch`), and loopback-only (`127.0.0.1`) HMAC-SHA256 signed webhooks. Every trigger requires explicit budget circuit-breaker ceilings (`maxRunsPerHour`, `maxTokensPerRun`, `maxDailyCostUsd`) plus a re-entrancy lock so runaway loops pause automatically and leave an auditable history.
+`dsh-cronkit` lets DeepSeek Harness react to local schedules (Cron), debounced filesystem changes (`fs.watch`), and loopback-only (`127.0.0.1`) HMAC-SHA256 signed webhooks. Every trigger requires explicit budget circuit-breaker ceilings (`maxRunsPerHour`, `maxTokensPerRun`, `maxDailyCostUsd`) plus a re-entrancy lock so runaway loops pause automatically and leave an auditable history.
 
 ## Quick Start
+
+> **Before You Start**: Defaults to `readOnly: true` (exposing only `trigger_list` and `trigger_history`). Switch `readOnly: false` to enable approval-gated trigger creation (`trigger_create`).
 
 Install the plugin and add its profile patch (`cordis.patch.yml`):
 
 ```bash
-dsh plugin install dsh-cronkit
+dsh plugin --profile <name> add dsh-cronkit
+# Replace <name> with `desktop` (DSH Desktop) or `web` (CLI/Web)
 ```
 
 ```yaml
@@ -35,7 +38,7 @@ dsh plugin install dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-Inspect active triggers with `trigger_list` and execution logs with `trigger_history`; set `readOnly: false` to enable approval-gated trigger creation, toggling, and manual runs.
+**First prompt to try**: `List all active triggers and recent execution history` (calls `trigger_list` / `trigger_history`; set `readOnly: false` to enable approval-gated trigger creation, toggling, and manual runs).
 
 ## Core Capabilities
 
@@ -73,7 +76,7 @@ Configurable options include `enabled` (`true`), `readOnly` (`true`), `webhookBi
 
 - **DeepSeek Harness**: `>=0.4.0-alpha.1 <0.5.0-0`
 - **Node.js**: `>=24.9.0 <25`
-- **Peer dependencies**: `@deepseek-ai/cordis ^4.2.1`, `@deepseek-ai/dsh-tools >=0.3.0-rc.4 <0.4.0-0`
+- **Peer dependencies**: `@deepseek-ai/cordis ^4.2.1`, `@deepseek-ai/dsh-tools >=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`
 - **Runtime dependencies**: None (zero dependencies)
 
 ## Extensions & Advanced Usage

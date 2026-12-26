@@ -12,14 +12,14 @@ DSH `>=0.4.0-alpha.1 <0.5.0-0` · Node `>=24.9.0 <25` · Apache-2.0 · 零运行
 
 ## 简介
 
-`dsh-cronkit`（Cordis Row ID：`perrylink-cron-triggers`）让 DeepSeek Harness 安全响应本地定时任务（Cron）、目录文件变更（防抖 `fs.watch`）以及仅绑定本机回环 `127.0.0.1` 的 HMAC-SHA256 验签 Webhook。每条触发器都必须配置预算熔断上限（`maxRunsPerHour`、`maxTokensPerRun`、`maxDailyCostUsd`）与防重入锁，超限自动暂停并写入审计历史。
+`dsh-cronkit`让 DeepSeek Harness 安全响应本地定时任务（Cron）、目录文件变更（防抖 `fs.watch`）以及仅绑定本机回环 `127.0.0.1` 的 HMAC-SHA256 验签 Webhook。每条触发器都必须配置预算熔断上限（`maxRunsPerHour`、`maxTokensPerRun`、`maxDailyCostUsd`）与防重入锁，超限自动暂停并写入审计历史。
 
 ## 快速上手
 
 安装插件并在 Profile 中引入 `cordis.patch.yml`：
 
 ```bash
-dsh plugin install dsh-cronkit
+dsh plugin --profile <name> add dsh-cronkit
 ```
 
 ```yaml
@@ -35,7 +35,7 @@ dsh plugin install dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-默认可使用 `trigger_list` 查看触发器与 `trigger_history` 查看审计日志；需要新建、启停或手动执行触发器时再开启写模式并通过审批。
+默认可使用 `trigger_list` 查看触发器与 `trigger_history` 查看审计日志（例如直接发送：“用 `trigger_list` 列出当前已配置的定时与 Webhook 触发器”）；需要新建、启停或手动执行触发器时再开启写模式并通过审批。
 
 ## 核心能力
 
@@ -73,7 +73,7 @@ dsh plugin install dsh-cronkit
 
 - **DeepSeek Harness**：`>=0.4.0-alpha.1 <0.5.0-0`
 - **Node.js**：`>=24.9.0 <25`
-- **对等依赖**：`@deepseek-ai/cordis ^4.2.1`、`@deepseek-ai/dsh-tools >=0.3.0-rc.4 <0.4.0-0`
+- **对等依赖**：`@deepseek-ai/cordis ^4.2.1`、`@deepseek-ai/dsh-tools >=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`
 - **运行时依赖**：无（零依赖）
 
 ## 扩展与进阶

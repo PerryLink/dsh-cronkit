@@ -9,6 +9,7 @@ import {
 } from './contracts.js'
 import { CronTriggerEngine } from './core.js'
 import { clampSummary } from './guards.js'
+import { formatSetupHintText, toStructuredSetupHint, type SetupHintPayload } from './internal/setup-hint.js'
 
 export * from './contracts.js'
 export * from './core.js'
@@ -41,8 +42,26 @@ export function createTools(engine: CronTriggerEngine, config: CronTriggersConfi
     name: 'trigger_list',
     description: 'List configured Cron, fs.watch, and loopback HMAC webhook triggers with budget caps.',
     parameters: {},
-    output: { schema: { type: 'object', additionalProperties: true }, render: (_a, v: { triggers: unknown[] }) => text(`${v.triggers.length} trigger(s).`) },
-    async execute() { return { triggers: engine.listTriggers() } },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_a, v: { triggers: unknown[]; setupHint?: SetupHintPayload }) =>
+        text(v.triggers.length > 0 ? `${v.triggers.length} trigger(s).` : (v.setupHint ? formatSetupHintText(v.setupHint) : '0 trigger(s).')),
+    },
+    async execute() {
+      const triggers = engine.listTriggers()
+      if (triggers.length === 0) {
+        return {
+          triggers,
+          setupHint: toStructuredSetupHint({
+            code: 'E_TRIGGER_EMPTY',
+            summary: '当前尚未配置任何定时或事件触发器。',
+            nextAction: '如需创建触发器，请在 profile 中设置 readOnly: false 并确保已启用审批网关，再调用 trigger_create。',
+            yamlSnippet: 'config:\n  enabled: true\n  readOnly: false',
+          }),
+        }
+      }
+      return { triggers }
+    },
   })
   const triggerCreate = defineTool({
     name: 'trigger_create',
@@ -110,7 +129,15 @@ export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTri
 
   ctx.on?.('tools/pre-execute', async (exec, next) => {
     if (exec.name && WRITE_TOOLS.has(exec.name) && config.readOnly) {
-      throw new CronTriggerError('E_TRIGGER_PREEXEC_BLOCKED', `tools/pre-execute blocked ${exec.name} in readOnly mode`)
+      throw new CronTriggerError(
+        'E_TRIGGER_PREEXEC_BLOCKED',
+        formatSetupHintText({
+          code: 'E_TRIGGER_PREEXEC_BLOCKED',
+          summary: `tools/pre-execute blocked ${exec.name} in readOnly mode.`,
+          nextAction: '在 dsh-cronkit 配置中设置 readOnly: false 并重启 profile 后再执行写操作。',
+          yamlSnippet: 'config:\n  readOnly: false',
+        }),
+      )
     }
     return next()
   })
