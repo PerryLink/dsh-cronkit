@@ -127,7 +127,9 @@ export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTri
 
   ctx.provide?.('perrylinkCronTriggers', engine)
 
+  const fiber = (ctx as { fiber?: { signal?: AbortSignal; task?: <T>(p: PromiseLike<T>) => PromiseLike<T> } }).fiber
   ctx.on?.('tools/pre-execute', async (exec, next) => {
+    if (fiber?.signal?.aborted) return next()
     if (exec.name && WRITE_TOOLS.has(exec.name) && config.readOnly) {
       throw new CronTriggerError(
         'E_TRIGGER_PREEXEC_BLOCKED',
@@ -143,10 +145,17 @@ export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTri
   })
 
   const approval = typeof ctx.get === 'function' ? ctx.get('approval') : ctx.approval
-  const registerAll = () => {
-    for (const tool of createTools(engine, config, approval)) ctx.tools.register(tool)
+  const registerAll = (): (() => void) => {
+    const disposers: Array<() => void> = []
+    for (const tool of createTools(engine, config, approval)) {
+      const dispose = ctx.tools.register(tool)
+      if (typeof dispose === 'function') disposers.push(dispose)
+    }
+    return () => {
+      for (const dispose of disposers.reverse()) dispose()
+    }
   }
-  if (typeof ctx.effect === 'function') ctx.effect(() => { registerAll(); return () => {} })
+  if (typeof ctx.effect === 'function') ctx.effect(registerAll, 'dsh-cronkit: tools')
   else registerAll()
 }
 
@@ -155,13 +164,17 @@ export async function forwardTriggerToNativeSchedule(
   ctx: Context,
   trigger: { triggerId: string; prompt: string; workspaceId?: string },
 ): Promise<boolean> {
+  const fiber = (ctx as { fiber?: { signal?: AbortSignal; task?: <T>(p: PromiseLike<T>) => PromiseLike<T> } }).fiber
+  if (fiber?.signal?.aborted) return false
   const schedule = (typeof ctx.get === 'function' ? ctx.get('schedule' as never) : undefined) as NativeScheduleLike | undefined
   if (!schedule || typeof schedule.submit !== 'function') return false
-  await schedule.submit({
+  const pending = Promise.resolve(schedule.submit({
     source: 'dsh-cronkit',
     triggerId: trigger.triggerId,
     prompt: trigger.prompt,
     workspaceId: trigger.workspaceId,
-  })
+  }))
+  if (typeof fiber?.task === 'function') fiber.task(pending)
+  await pending
   return true
 }

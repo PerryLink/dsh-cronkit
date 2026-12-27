@@ -25,7 +25,8 @@
     "docs/*.md",
     "README.md",
     "README-zh.md",
-    "LICENSE"
+    "LICENSE",
+    "README-en.md"
   ],
   "dsh": {
     "manifestVersion": 1,
