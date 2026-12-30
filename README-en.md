@@ -9,7 +9,7 @@ English | [简体中文](README-zh.md)
 **Local Cron, debounced `fs.watch`, and loopback `127.0.0.1` HMAC-SHA256 webhook event triggers for DeepSeek Harness with mandatory budget circuit breakers and re-entrancy locks.**
 
 <!-- automd:compat -->
-DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25 || >=26.13.1` · Apache-2.0 · Zero runtime dependencies
+DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `^24.22.3 || >=26.13.1` · Apache-2.0 · Zero runtime dependencies
 <!-- /automd:compat -->
 
 ## Overview
@@ -48,6 +48,7 @@ dsh plugin --profile <name> add dsh-cronkit
 - **Mandatory budget circuit breakers**: Enforces `maxRunsPerHour`, `maxTokensPerRun`, and `maxDailyCostUsd` on every trigger; breaching any limit automatically pauses the trigger and logs an audit entry.
 - **Re-entrancy locks**: Prevents overlapping runs of the same trigger when a previous execution is still in progress.
 - **Three-layer read-only defaults**: Defaults to `readOnly: true`, exposing only `trigger_list` and `trigger_history` while gating `trigger_create`, `trigger_toggle`, and `trigger_run_now` behind write mode and Fail-Closed `ctx.approval`.
+- **External Routines import & webhook verification templates (`0.2.0`)**: Adds `importExternalRoutines` and `buildWebhookVerificationTemplate` (`src/routines-import.ts`) to import external scheduled routines and generate standardized HMAC verification templates.
 
 ## How It Works
 

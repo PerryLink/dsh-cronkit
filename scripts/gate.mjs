@@ -10,7 +10,7 @@ const errors = []
 const assert = (ok, msg) => { if (!ok) errors.push(msg) }
 
 assert(pkg.name === 'dsh-cronkit', `Unexpected package name ${pkg.name}`)
-assert(pkg.engines?.node === '>=24.9.0 <25 || >=26.13.1', 'G1: engines.node mismatch')
+assert(pkg.engines?.node === '^24.22.3 || >=26.13.1', 'G1: engines.node mismatch')
 assert(pkg.engines?.dsh === '>=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0', 'G1: engines.dsh mismatch')
 assert(/id:\s*perrylink-cron-triggers\b/.test(patch), 'G2: cordis.patch.yml id mismatch')
 assert(pkg.dsh?.manifestVersion === 1 && pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'G3: Format 1 manifest invalid')

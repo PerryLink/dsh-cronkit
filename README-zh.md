@@ -7,7 +7,7 @@
 **面向 DeepSeek Harness 的本地事件触发器：支持 Cron 定时、防抖 `fs.watch` 与仅监听 `127.0.0.1` 的 HMAC-SHA256 Webhook，内置强制预算熔断与防重入锁。**
 
 <!-- automd:compat -->
-DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `>=24.9.0 <25 || >=26.13.1` · Apache-2.0 · 零运行时依赖
+DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `^24.22.3 || >=26.13.1` · Apache-2.0 · 零运行时依赖
 <!-- /automd:compat -->
 
 ## 简介
@@ -43,6 +43,7 @@ dsh plugin --profile <name> add dsh-cronkit
 - **强制预算熔断器**：强制校验 `maxRunsPerHour`、`maxTokensPerRun` 与 `maxDailyCostUsd`，触发任一阈值即自动暂停并落盘审计记录。
 - **防重入锁**：上一次任务尚未结束时阻断同触发器并发重入，避免级联堆积。
 - **三层只读防绕过**：默认 `readOnly: true` 仅暴露 2 个只读工具，开启写模式后创建、启停与立即运行均强制触发 Fail-Closed `ctx.approval`。
+- **外部 Routines 导入与 Webhook 验签模板（`0.2.0`）**：新增 `importExternalRoutines` 与 `buildWebhookVerificationTemplate`（`src/routines-import.ts`），支持导入外部定时/Routines 定义并生成标准化 HMAC 验签模板。
 
 ## 工作原理
 

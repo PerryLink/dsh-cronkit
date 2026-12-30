@@ -14,6 +14,7 @@ import { formatSetupHintText, toStructuredSetupHint, type SetupHintPayload } fro
 export * from './contracts.js'
 export * from './core.js'
 export * from './guards.js'
+export * from './routines-import.js'
 
 type TextBlock = { type: 'text'; text: string }
 

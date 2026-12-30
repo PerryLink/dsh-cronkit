@@ -54,6 +54,7 @@ dsh plugin --profile <name> add dsh-cronkit
 - **强制预算熔断器**：强制校验 `maxRunsPerHour`、`maxTokensPerRun` 与 `maxDailyCostUsd`，触发任一阈值即自动暂停并落盘审计记录。
 - **防重入锁**：上一次任务尚未结束时阻断同触发器并发重入，避免级联堆积。
 - **三层只读防绕过**：默认 `readOnly: true` 仅暴露 2 个只读工具，开启写模式后创建、启停与立即运行均强制触发 Fail-Closed `ctx.approval`。
+- **外部 Routines 导入与 Webhook 验签模板（`0.2.0`）**：新增 `importExternalRoutines` 与 `buildWebhookVerificationTemplate`（`src/routines-import.ts`），支持导入外部定时/Routines 定义并生成标准化 HMAC 验签模板。
 
 ## 工作原理
 
