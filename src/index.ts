@@ -22,6 +22,7 @@ function defineTool<S extends ParameterSchemaSpec, R>(options: {
   description: string
   parameters: S
   output: { schema: ValueSchemaSpec; render: (args: InferArgs<S>, value: any) => TextBlock[] }
+  isConcurrencySafe?: (args: InferArgs<S>) => boolean
   execute: (args: InferArgs<S>, exec?: any) => Promise<R>
 }): ToolDefinition {
   return baseDefineTool(options as never)
@@ -37,13 +38,74 @@ export interface CronTriggersContext extends Context {
 const WRITE_TOOLS = new Set(['trigger_create', 'trigger_toggle', 'trigger_run_now'])
 const text = (v: string) => [{ type: 'text' as const, text: clampSummary(v) }]
 
+const SETUP_HINT_SCHEMA: ValueSchemaSpec = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    code: { type: 'string' },
+    summary: { type: 'string' },
+    nextAction: { type: 'string' },
+    yamlSnippet: { type: 'string' },
+    docUrl: { type: 'string' },
+  },
+}
+
+const TRIGGER_BUDGET_SCHEMA: ValueSchemaSpec = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    maxRunsPerHour: { type: 'number' },
+    maxTokensPerRun: { type: 'number' },
+    maxDailyCostUsd: { type: 'number' },
+  },
+}
+
+const TRIGGER_DEF_SCHEMA: ValueSchemaSpec = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    triggerId: { type: 'string' },
+    name: { type: 'string' },
+    kind: { type: 'string' },
+    enabled: { type: 'boolean' },
+    scheduleOrPath: { type: 'string' },
+    prompt: { type: 'string' },
+    budget: TRIGGER_BUDGET_SCHEMA,
+    createdAt: { type: 'string' },
+    pausedReason: { type: 'string' },
+  },
+}
+
+const TRIGGER_RUN_RECORD_SCHEMA: ValueSchemaSpec = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    runId: { type: 'string' },
+    triggerId: { type: 'string' },
+    startedAt: { type: 'string' },
+    finishedAt: { type: 'string' },
+    status: { type: 'string' },
+    tokensUsed: { type: 'number' },
+    costUsd: { type: 'number' },
+    reason: { type: 'string' },
+  },
+}
+
 export function createTools(engine: CronTriggerEngine, config: CronTriggersConfig, approval?: ApprovalGate) {
   const triggerList = defineTool({
     name: 'trigger_list',
     description: 'List configured Cron, fs.watch, and loopback HMAC webhook triggers with budget caps.',
     parameters: {},
+    isConcurrencySafe: () => true,
     output: {
-      schema: { type: 'object', additionalProperties: true },
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          triggers: { type: 'array', items: TRIGGER_DEF_SCHEMA },
+          setupHint: SETUP_HINT_SCHEMA,
+        },
+      },
       render: (_a, v: { triggers: unknown[]; setupHint?: SetupHintPayload }) =>
         text(v.triggers.length > 0 ? `${v.triggers.length} trigger(s).` : (v.setupHint ? formatSetupHintText(v.setupHint) : '0 trigger(s).')),
     },
@@ -75,7 +137,7 @@ export function createTools(engine: CronTriggerEngine, config: CronTriggersConfi
       maxTokensPerRun: { type: 'number' },
       maxDailyCostUsd: { type: 'number' },
     },
-    output: { schema: { type: 'object', additionalProperties: true }, render: (_a, v: { triggerId: string }) => text(`Created trigger ${v.triggerId}`) },
+    output: { schema: TRIGGER_DEF_SCHEMA, render: (_a, v: { triggerId: string }) => text(`Created trigger ${v.triggerId}`) },
     async execute(args) {
       return engine.createTrigger(
         {
@@ -93,21 +155,31 @@ export function createTools(engine: CronTriggerEngine, config: CronTriggersConfi
     name: 'trigger_toggle',
     description: 'Enable or pause an existing trigger (requires readOnly=false and ctx.approval).',
     parameters: { triggerId: { type: 'string', required: true }, enabled: { type: 'boolean', required: true } },
-    output: { schema: { type: 'object', additionalProperties: true }, render: (_a, v: { triggerId: string; enabled: boolean }) => text(`Trigger ${v.triggerId} enabled=${v.enabled}`) },
+    output: { schema: TRIGGER_DEF_SCHEMA, render: (_a, v: { triggerId: string; enabled: boolean }) => text(`Trigger ${v.triggerId} enabled=${v.enabled}`) },
     async execute(args) { return engine.toggleTrigger(args.triggerId, args.enabled, approval) },
   })
   const triggerRunNow = defineTool({
     name: 'trigger_run_now',
     description: 'Run a trigger immediately subject to budget circuit breaker and re-entrancy lock.',
     parameters: { triggerId: { type: 'string', required: true } },
-    output: { schema: { type: 'object', additionalProperties: true }, render: (_a, v: { runId: string; status: string }) => text(`Run ${v.runId} status=${v.status}`) },
+    output: { schema: TRIGGER_RUN_RECORD_SCHEMA, render: (_a, v: { runId: string; status: string }) => text(`Run ${v.runId} status=${v.status}`) },
     async execute(args) { return engine.runNow(args.triggerId, {}, approval) },
   })
   const triggerHistory = defineTool({
     name: 'trigger_history',
     description: 'Read trigger execution and circuit-breaker audit history.',
     parameters: { triggerId: { type: 'string' }, limit: { type: 'number' } },
-    output: { schema: { type: 'object', additionalProperties: true }, render: (_a, v: { records: unknown[] }) => text(`${v.records.length} run record(s).`) },
+    isConcurrencySafe: () => true,
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          records: { type: 'array', items: TRIGGER_RUN_RECORD_SCHEMA },
+        },
+      },
+      render: (_a, v: { records: unknown[] }) => text(`${v.records.length} run record(s).`),
+    },
     async execute(args) { return { records: engine.getHistory(args.triggerId, args.limit) } },
   })
 
@@ -121,15 +193,16 @@ export interface NativeScheduleLike {
 }
 
 export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTriggersConfig> = {}): Promise<void> {
+  const fiber = (ctx as { fiber?: { isDisposed?: boolean; signal?: AbortSignal; task?: <T>(p: PromiseLike<T>) => PromiseLike<T> } }).fiber
+  if (fiber?.isDisposed || fiber?.signal?.aborted) return
   const config: CronTriggersConfig = { ...DEFAULT_CRON_TRIGGERS_CONFIG, ...rawConfig }
   const engine = new CronTriggerEngine(config)
   if (!config.enabled) return
 
   ctx.provide?.('perrylinkCronTriggers', engine)
 
-  const fiber = (ctx as { fiber?: { signal?: AbortSignal; task?: <T>(p: PromiseLike<T>) => PromiseLike<T> } }).fiber
   ctx.on?.('tools/pre-execute', async (exec, next) => {
-    if (fiber?.signal?.aborted) return next()
+    if (fiber?.isDisposed || fiber?.signal?.aborted) return next()
     if (exec.name && WRITE_TOOLS.has(exec.name) && config.readOnly) {
       throw new CronTriggerError(
         'E_TRIGGER_PREEXEC_BLOCKED',
@@ -164,8 +237,8 @@ export async function forwardTriggerToNativeSchedule(
   ctx: Context,
   trigger: { triggerId: string; prompt: string; workspaceId?: string },
 ): Promise<boolean> {
-  const fiber = (ctx as { fiber?: { signal?: AbortSignal; task?: <T>(p: PromiseLike<T>) => PromiseLike<T> } }).fiber
-  if (fiber?.signal?.aborted) return false
+  const fiber = (ctx as { fiber?: { isDisposed?: boolean; signal?: AbortSignal; task?: <T>(p: PromiseLike<T>) => PromiseLike<T> } }).fiber
+  if (fiber?.isDisposed || fiber?.signal?.aborted) return false
   const schedule = (typeof ctx.get === 'function' ? ctx.get('schedule' as never) : undefined) as NativeScheduleLike | undefined
   if (!schedule || typeof schedule.submit !== 'function') return false
   const pending = Promise.resolve(schedule.submit({
