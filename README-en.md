@@ -1,31 +1,48 @@
+<div align="center">
+
 # dsh-cronkit
 
-[简体中文](README.md) · [English](README-en.md)
+**Local Event Triggers for DeepSeek Harness: POSIX Cron, Debounced `fs.watch`, and Loopback `127.0.0.1` HMAC-SHA256 Webhooks with Mandatory Budget Circuit Breakers**
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE) [![DSH plugin](https://img.shields.io/badge/dsh--plugin-✅-green)](https://github.com/topics/dsh-plugin)
+Current version `v0.2.0` · `DSH >=0.3.0-rc.4 <0.5.0-0` · `Node ^24.22.3 || >=26.13.1` · `Zero Runtime Deps` · `Apache-2.0`
 
-English | [简体中文](README-zh.md)
+[简体中文](README.md) · **English** · [繁體中文](README-zh-TW.md) · [日本語](README-ja.md) · [한국어](README-ko.md) · [हिन्दी](README-hi.md) · [Español](README-es.md) · [Português](README-pt.md) · [Français](README-fr.md) · [Deutsch](README-de.md) · [Русский](README-ru.md)
 
-**Local Cron, debounced `fs.watch`, and loopback `127.0.0.1` HMAC-SHA256 webhook event triggers for DeepSeek Harness with mandatory budget circuit breakers and re-entrancy locks.**
+</div>
 
 <!-- automd:compat -->
-DSH `>=0.4.0-rc.1 <0.5.0-0` · Node `^24.22.3 || >=26.13.1` · Apache-2.0 · Zero runtime dependencies
+> Compatibility: DSH `>=0.4.0-rc.1 <0.5.0-0` (aligned with `0.4.1-alpha.1` default PTC mode) · Node `^24.22.3 || >=26.13.1` · `Apache-2.0` · Zero runtime dependencies
 <!-- /automd:compat -->
 
-## Overview
+## Why dsh-cronkit
 
-`dsh-cronkit` lets DeepSeek Harness react to local schedules (Cron), debounced filesystem changes (`fs.watch`), and loopback-only (`127.0.0.1`) HMAC-SHA256 signed webhooks. Every trigger requires explicit budget circuit-breaker ceilings (`maxRunsPerHour`, `maxTokensPerRun`, `maxDailyCostUsd`) plus a re-entrancy lock so runaway loops pause automatically and leave an auditable history.
+Connecting an agent to cron schedules, filesystem watchers, or webhooks without guardrails risks runaway token loops or accidentally exposing a local HTTP listener to the network. `dsh-cronkit` (`perrylink-cron-triggers`) binds mandatory hourly run caps, per-run token limits, daily cost ceilings, and re-entrancy locks to every trigger, defaulting to read-only mode and loopback-only (`127.0.0.1`) binding.
 
-## Quick Start
+- **Three local trigger sources**: POSIX-compliant Cron (`dom`/`dow` OR semantics, `dow=7` Sunday, local timezone `minuteKey`), debounced `fs.watch` (explicit missing-path warning), and `127.0.0.1` HMAC-SHA256 webhooks (strict `routePath` 404 check, 1 MiB body limit returning 413).
+- **Mandatory budget circuit breaker & re-entrancy lock**: Every trigger enforces `maxRunsPerHour`, `maxTokensPerRun`, and `maxDailyCostUsd`; breaching any threshold auto-pauses the trigger and writes to bounded audit history (500-entry cap), with optional atomic JSON persistence via `stateFilePath`.
+- **Anti-replay verification & external routines import (`0.2.0`)**: Timestamped webhook requests strictly verify `${timestamp}.${payload}` HMAC without falling back to raw `payload`; includes `importExternalRoutines` and `buildWebhookVerificationTemplate`.
 
-> **Before You Start**: Defaults to `readOnly: true` (exposing only `trigger_list` and `trigger_history`). Switch `readOnly: false` to enable approval-gated trigger creation (`trigger_create`).
+## Architecture & Flow
 
-Install the plugin and add its profile patch (`cordis.patch.yml`):
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dsh-cronkit-flow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/dsh-cronkit-flow-light.svg">
+  <img alt="dsh-cronkit local trigger and budget circuit breaker architecture" src="docs/assets/dsh-cronkit-flow-light.svg" width="100%">
+</picture>
+
+1. **Event ingress**: Cron ticks, debounced directory watchers, and the `127.0.0.1` HMAC-SHA256 webhook verify signatures, routes, and payload limits.
+2. **Circuit breaker & lock**: Before execution, the scheduler checks hourly runs, per-run tokens, daily cost ceilings, and the per-trigger re-entrancy lock; breaches immediately pause the trigger and record the reason.
+3. **Read-only guard & persistence**: Defaults to `readOnly: true` exposing only 2 read-only tools; mutations require write mode plus Fail-Closed `ctx.approval`, with atomic JSON persistence via `stateFilePath` and a 500-entry audit log.
+
+## Quickstart
+
+### 1. Install the Plugin
 
 ```bash
 dsh plugin --profile <name> add dsh-cronkit
-# Replace <name> with `desktop` (DSH Desktop) or `web` (CLI/Web)
 ```
+
+### 2. Configure `cordis.patch.yml` & Inspect Triggers
 
 ```yaml
 - insert:
@@ -40,76 +57,36 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-**First prompt to try**: `List all active triggers and recent execution history` (calls `trigger_list` / `trigger_history`; set `readOnly: false` to enable approval-gated trigger creation, toggling, and manual runs).
+Call `trigger_list` to inspect active triggers and circuit-breaker quotas, and `trigger_history` to review recent execution audits.
 
-## Core Capabilities
-
-- **Three local trigger sources**: Supports Cron schedules, debounced local directory `fs.watch`, and loopback `127.0.0.1` HMAC-SHA256 verified webhooks.
-- **Mandatory budget circuit breakers**: Enforces `maxRunsPerHour`, `maxTokensPerRun`, and `maxDailyCostUsd` on every trigger; breaching any limit automatically pauses the trigger and logs an audit entry.
-- **Re-entrancy locks**: Prevents overlapping runs of the same trigger when a previous execution is still in progress.
-- **Three-layer read-only defaults**: Defaults to `readOnly: true`, exposing only `trigger_list` and `trigger_history` while gating `trigger_create`, `trigger_toggle`, and `trigger_run_now` behind write mode and Fail-Closed `ctx.approval`.
-- **External Routines import & webhook verification templates (`0.2.0`)**: Adds `importExternalRoutines` and `buildWebhookVerificationTemplate` (`src/routines-import.ts`) to import external scheduled routines and generate standardized HMAC verification templates.
-
-## How It Works
-
-Triggers are registered with explicit rate, token, and daily-cost caps plus a per-trigger re-entrancy lock. When a Cron tick, debounced filesystem event, or valid HMAC-SHA256 loopback webhook arrives, `dsh-cronkit` checks the circuit breaker and lock before dispatching; if any ceiling is reached, the trigger transitions to paused and records the breach in `trigger_history`.
-
-## Commands, Tools & UI
+## Tool Reference
 
 | Tool | Default Visibility (`readOnly: true`) | Purpose |
-|---|---|---|
-| `trigger_list` | Exposed | List registered triggers and current circuit-breaker state |
-| `trigger_history` | Exposed | Inspect trigger execution and circuit-breaker audit logs |
-| `trigger_create` | Hidden (write mode + approval) | Create a Cron, `fs.watch`, or loopback webhook trigger |
-| `trigger_toggle` | Hidden (write mode + approval) | Enable or pause an existing trigger |
-| `trigger_run_now` | Hidden (write mode + approval) | Run a trigger immediately within budget and lock limits |
+| :--- | :--- | :--- |
+| `trigger_list` | Exposed by default | Lists registered triggers and current circuit-breaker quota states |
+| `trigger_history` | Exposed by default | Inspects execution records and circuit-breaker audit logs (500-entry cap) |
+| `trigger_create` | Hidden (write mode + approval) | Creates a Cron, `fs.watch`, or loopback Webhook trigger |
+| `trigger_toggle` | Hidden (write mode + approval) | Enables or pauses a specified trigger |
+| `trigger_run_now` | Hidden (write mode + approval) | Manually runs a trigger once within budget and re-entrancy guards |
 
 ## Configuration
 
-Configurable options include `enabled` (`true`), `readOnly` (`true`), `webhookBindHost` (`127.0.0.1`), `defaultMaxRunsPerHour` (`12`), `defaultMaxTokensPerRun` (`16000`), and `defaultMaxDailyCostUsd` (`2.0`). See [docs/configuration.md](docs/configuration.md) for the complete schema.
+Full configuration guide in [docs/configuration.md](docs/configuration.md):
 
-## Security Boundaries, Permissions & Known Limitations
+| Key | Default | Description |
+| :--- | :--- | :--- |
+| `enabled` | `true` | Enable the `dsh-cronkit` trigger scheduler |
+| `readOnly` | `true` | Read-only master switch; hides write tools and blocks bypasses on `tools/pre-execute` |
+| `webhookBindHost` | `127.0.0.1` | Local Webhook bind host (loopback-only by default) |
+| `stateFilePath` | `""` | Optional path for atomic JSON persistence of trigger configs and enabled states |
+| `defaultMaxRunsPerHour` | `12` | Default hourly execution cap for newly created triggers |
+| `defaultMaxTokensPerRun` | `16000` | Default per-run token cap for newly created triggers |
+| `defaultMaxDailyCostUsd` | `2.0` | Default daily cost cap in USD for newly created triggers |
 
-- **Loopback-only webhooks**: Webhook listeners bind to `127.0.0.1` and require HMAC-SHA256 signature verification.
-- **Three-layer read-only protection**: `readOnly: true` hides all mutating trigger tools and blocks bypass attempts at `tools/pre-execute`; write mode enforces Fail-Closed `ctx.approval`.
-- **Mandatory budget ceilings**: No trigger can be created without `maxRunsPerHour`, `maxTokensPerRun`, and `maxDailyCostUsd` bounds.
-- **Local process lifecycle**: Cron and `fs.watch` triggers operate while the DeepSeek Harness host process is running.
+## Security & Development
 
-## Compatibility
-
-- **DeepSeek Harness**: `>=0.4.0-rc.1 <0.5.0-0`
-- **Node.js**: `>=24.9.0 <25 || >=26.13.1`
-- **Peer dependencies**: `@deepseek-ai/cordis ^4.2.1`, `@deepseek-ai/dsh-tools >=0.3.0-rc.4 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`
-- **Runtime dependencies**: None (zero dependencies)
-
-## Extensions & Advanced Usage
-
-- **File-drop pipelines**: Combine `fs.watch` triggers with `dsh-ingest` to automatically probe and index newly added PDFs under a watch folder.
-- **Audit visibility**: Review `trigger_history` periodically to tune `defaultMaxRunsPerHour` and `defaultMaxDailyCostUsd` for recurring workflows.
-
-## FAQ
-
-**Can a runaway trigger burn unlimited tokens?**
-No. Every trigger enforces `maxRunsPerHour`, `maxTokensPerRun`, `maxDailyCostUsd`, and a re-entrancy lock; exceeding any limit automatically pauses the trigger.
-
-**Are webhooks exposed to the public internet?**
-No. The webhook server binds strictly to `127.0.0.1` and verifies HMAC-SHA256 signatures on every request.
-
-**How many tools are visible by default?**
-2 read-only tools (`trigger_list` and `trigger_history`). Mutating tools require `readOnly: false` and Fail-Closed `ctx.approval`.
-
-## Ecosystem & Interoperability
-
-`dsh-cronkit` (`perrylink-cron-triggers`) is part of the PerryLink Wave 2 automation suite and pairs cleanly with `dsh-ingest`, `dsh-mailgate`, and `dsh-pkm`. Browse the full catalog in [docs/family.md](docs/family.md).
-
-## Development & License
-
-```bash
-pnpm install
-pnpm run check
-```
-
-Licensed under the [Apache-2.0](LICENSE) license.
+- **Three-layer read-only & loopback boundaries**: Webhooks bind strictly to `127.0.0.1` with mandatory HMAC-SHA256 verification; write tools stay hidden by default and blocked on `tools/pre-execute`, requiring Fail-Closed `ctx.approval` when write mode is enabled. Schedules run only while the DSH host process is active.
+- **Local verification & ecosystem**: Run `pnpm run check` for typecheck, build, unit tests, G1–G8 static gates, and 11-language README sync. See [docs/family.md](docs/family.md). Licensed under [Apache-2.0](LICENSE).
 
 <!-- automd:footer -->
 <!-- /automd:footer -->
