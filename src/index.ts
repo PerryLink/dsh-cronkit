@@ -74,6 +74,7 @@ const TRIGGER_DEF_SCHEMA: ValueSchemaSpec = {
     budget: TRIGGER_BUDGET_SCHEMA,
     createdAt: { type: 'string' },
     pausedReason: { type: 'string' },
+    webhookUrl: { type: 'string' },
   },
 }
 
@@ -134,19 +135,24 @@ export function createTools(engine: CronTriggerEngine, config: CronTriggersConfi
       kind: { type: 'string', required: true },
       scheduleOrPath: { type: 'string', required: true },
       prompt: { type: 'string', required: true },
+      webhookSecret: { type: 'string' },
       maxRunsPerHour: { type: 'number' },
       maxTokensPerRun: { type: 'number' },
       maxDailyCostUsd: { type: 'number' },
     },
     output: { schema: TRIGGER_DEF_SCHEMA, render: (_a, v: { triggerId: string }) => text(`Created trigger ${v.triggerId}`) },
-    async execute(args) {
+    async execute(args, exec) {
       return engine.createTrigger(
         {
           name: args.name,
           kind: args.kind as TriggerKind,
           scheduleOrPath: args.scheduleOrPath,
           prompt: args.prompt,
+          webhookSecret: args.webhookSecret,
           budget: { maxRunsPerHour: args.maxRunsPerHour, maxTokensPerRun: args.maxTokensPerRun, maxDailyCostUsd: args.maxDailyCostUsd },
+          agent: exec?.agent,
+          callId: exec?.callId,
+          signal: exec?.signal,
         },
         approval,
       )
@@ -157,14 +163,46 @@ export function createTools(engine: CronTriggerEngine, config: CronTriggersConfi
     description: 'Enable or pause an existing trigger (requires readOnly=false and ctx.approval).',
     parameters: { triggerId: { type: 'string', required: true }, enabled: { type: 'boolean', required: true } },
     output: { schema: TRIGGER_DEF_SCHEMA, render: (_a, v: { triggerId: string; enabled: boolean }) => text(`Trigger ${v.triggerId} enabled=${v.enabled}`) },
-    async execute(args) { return engine.toggleTrigger(args.triggerId, args.enabled, approval) },
+    async execute(args, exec) {
+      return engine.toggleTrigger(args.triggerId, args.enabled, approval, {
+        agent: exec?.agent,
+        callId: exec?.callId,
+        signal: exec?.signal,
+      })
+    },
   })
   const triggerRunNow = defineTool({
     name: 'trigger_run_now',
     description: 'Run a trigger immediately subject to budget circuit breaker and re-entrancy lock.',
-    parameters: { triggerId: { type: 'string', required: true } },
+    parameters: {
+      triggerId: { type: 'string', required: true },
+      estimatedTokens: { type: 'number' },
+      estimatedCostUsd: { type: 'number' },
+      webhookPayload: { type: 'string' },
+      webhookSig: { type: 'string' },
+      webhookSecret: { type: 'string' },
+      webhookTimestamp: { type: 'string' },
+      webhookNonce: { type: 'string' },
+    },
     output: { schema: TRIGGER_RUN_RECORD_SCHEMA, render: (_a, v: { runId: string; status: string }) => text(`Run ${v.runId} status=${v.status}`) },
-    async execute(args) { return engine.runNow(args.triggerId, {}, approval) },
+    async execute(args, exec) {
+      return engine.runNow(
+        args.triggerId,
+        {
+          estimatedTokens: args.estimatedTokens,
+          estimatedCostUsd: args.estimatedCostUsd,
+          webhookPayload: args.webhookPayload,
+          webhookSig: args.webhookSig,
+          webhookSecret: args.webhookSecret,
+          webhookTimestamp: args.webhookTimestamp,
+          webhookNonce: args.webhookNonce,
+          agent: exec?.agent,
+          callId: exec?.callId,
+          signal: exec?.signal,
+        },
+        approval,
+      )
+    },
   })
   const triggerHistory = defineTool({
     name: 'trigger_history',
@@ -197,23 +235,31 @@ export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTri
   const fiber = (ctx as { fiber?: { isDisposed?: boolean; signal?: AbortSignal; task?: <T>(p: PromiseLike<T>) => PromiseLike<T> } }).fiber
   if (fiber?.isDisposed || fiber?.signal?.aborted) return
   const config: CronTriggersConfig = { ...DEFAULT_CRON_TRIGGERS_CONFIG, ...rawConfig }
-  const engine = new CronTriggerEngine(config)
+  const engine = new CronTriggerEngine(config, async (def) => {
+    await forwardTriggerToNativeSchedule(ctx, { triggerId: def.triggerId, prompt: def.prompt })
+  })
   if (!config.enabled) return
 
   ctx.provide?.('perrylinkCronTriggers', engine)
 
   ctx.on?.('tools/pre-execute', async (exec, next) => {
     if (fiber?.isDisposed || fiber?.signal?.aborted) return next()
-    if (exec.name && WRITE_TOOLS.has(exec.name) && config.readOnly) {
-      throw new CronTriggerError(
-        'E_TRIGGER_PREEXEC_BLOCKED',
-        formatSetupHintText({
-          code: 'E_TRIGGER_PREEXEC_BLOCKED',
-          summary: `tools/pre-execute blocked ${exec.name} in readOnly mode.`,
-          nextAction: '在 dsh-cronkit 配置中设置 readOnly: false 并重启 profile 后再执行写操作。',
-          yamlSnippet: 'config:\n  readOnly: false',
-        }),
-      )
+    if (exec.name && WRITE_TOOLS.has(exec.name)) {
+      if (config.readOnly) {
+        throw new CronTriggerError(
+          'E_TRIGGER_PREEXEC_BLOCKED',
+          formatSetupHintText({
+            code: 'E_TRIGGER_PREEXEC_BLOCKED',
+            summary: `tools/pre-execute blocked ${exec.name} in readOnly mode.`,
+            nextAction: '在 dsh-cronkit 配置中设置 readOnly: false 并重启 profile 后再执行写操作。',
+            yamlSnippet: 'config:\n  readOnly: false',
+          }),
+        )
+      }
+      return {
+        kind: 'ask' as const,
+        reason: `Trigger write operation: ${exec.name}`,
+      }
     }
     return next()
   })
@@ -227,6 +273,7 @@ export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTri
     }
     return () => {
       for (const dispose of disposers.reverse()) dispose()
+      void engine.dispose()
     }
   }
   if (typeof ctx.effect === 'function') ctx.effect(registerAll, 'dsh-cronkit: tools')
