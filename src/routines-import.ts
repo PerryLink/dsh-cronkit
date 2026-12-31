@@ -9,7 +9,9 @@ const CREDENTIAL_REF_RE = /^\$\{credential:[A-Za-z0-9._:/-]+\}$/
 export interface ImportedRoutineTrigger {
   readonly id: string
   readonly name: string
+  readonly kind: 'cron'
   readonly cron: string
+  readonly scheduleOrPath: string
   readonly prompt: string
   readonly enabled: boolean
   readonly budget: {
@@ -44,21 +46,24 @@ export function importExternalRoutines(payload: unknown): readonly ImportedRouti
     const item = list[i]
     if (!item || typeof item !== 'object') continue
     const rec = item as Record<string, unknown>
-    const cron = String(rec.cron ?? rec.schedule ?? '').trim()
+    const cron = String(rec.cron ?? rec.schedule ?? rec.scheduleOrPath ?? '').trim()
     const prompt = String(rec.prompt ?? rec.task ?? '').trim()
     if (!cron || !prompt) continue
 
     const rawBudget = (rec.budget && typeof rec.budget === 'object' ? rec.budget : {}) as Record<string, unknown>
+    const dailyCost = Math.min(50, Math.max(0.1, Number(rawBudget.maxDailyCostUsd ?? rawBudget.maxDailyCost) || 2.0))
     out.push({
       id: String(rec.id || `routine_${i + 1}`),
       name: String(rec.name || `Imported Routine ${i + 1}`),
+      kind: 'cron',
       cron,
+      scheduleOrPath: cron,
       prompt,
       enabled: rec.enabled === true,
       budget: {
         maxRunsPerHour: Math.min(60, Math.max(1, Number(rawBudget.maxRunsPerHour) || 4)),
         maxTokensPerRun: Math.min(200_000, Math.max(1000, Number(rawBudget.maxTokensPerRun) || 32_000)),
-        maxDailyCost: Math.min(50, Math.max(0.1, Number(rawBudget.maxDailyCost) || 2.0)),
+        maxDailyCost: dailyCost,
       },
     })
   }

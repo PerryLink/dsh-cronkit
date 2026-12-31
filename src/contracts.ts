@@ -64,6 +64,7 @@ export interface CronTriggersConfig {
   defaultMaxRunsPerHour: number
   defaultMaxTokensPerRun: number
   defaultMaxDailyCostUsd: number
+  routines?: unknown
 }
 
 export const DEFAULT_CRON_TRIGGERS_CONFIG: CronTriggersConfig = {

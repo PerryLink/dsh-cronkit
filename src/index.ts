@@ -8,6 +8,7 @@ import {
   type TriggerKind,
 } from './contracts.js'
 import { CronTriggerEngine } from './core.js'
+import { importExternalRoutines } from './routines-import.js'
 import { clampSummary } from './guards.js'
 import { formatSetupHintText, toStructuredSetupHint, type SetupHintPayload } from './internal/setup-hint.js'
 
@@ -36,7 +37,7 @@ export interface CronTriggersContext extends Context {
   approval?: ApprovalGate
 }
 
-const WRITE_TOOLS = new Set(['trigger_create', 'trigger_toggle', 'trigger_run_now'])
+const WRITE_TOOLS = new Set(['trigger_create', 'trigger_toggle', 'trigger_run_now', 'trigger_import'])
 const text = (v: string) => [{ type: 'text' as const, text: clampSummary(v) }]
 
 const SETUP_HINT_SCHEMA: ValueSchemaSpec = {
@@ -278,6 +279,26 @@ export async function apply(ctx: CronTriggersContext, rawConfig: Partial<CronTri
   }
   if (typeof ctx.effect === 'function') ctx.effect(registerAll, 'dsh-cronkit: tools')
   else registerAll()
+
+  if (!config.readOnly && config.routines !== undefined) {
+    const importedRoutines = importExternalRoutines(config.routines)
+    for (const r of importedRoutines) {
+      await engine.createTrigger(
+        {
+          name: r.name,
+          kind: r.kind,
+          scheduleOrPath: r.scheduleOrPath,
+          prompt: r.prompt,
+          budget: {
+            maxRunsPerHour: r.budget.maxRunsPerHour,
+            maxTokensPerRun: r.budget.maxTokensPerRun,
+            maxDailyCostUsd: r.budget.maxDailyCost,
+          },
+        },
+        approval,
+      )
+    }
+  }
 }
 
 /** Optional bridge forwarding a budgeted `dsh-cronkit` trigger into native DSH `ctx.schedule.submit()`. */

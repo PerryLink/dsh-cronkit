@@ -168,7 +168,7 @@ export class CronTriggerEngine {
       kind: TriggerKind
       scheduleOrPath: string
       prompt: string
-      budget?: Partial<TriggerBudget>
+      budget?: Partial<TriggerBudget> & { maxDailyCost?: number }
       webhookSecret?: string
       agent?: unknown
       callId?: string
@@ -179,7 +179,8 @@ export class CronTriggerEngine {
     const budget: TriggerBudget = {
       maxRunsPerHour: input.budget?.maxRunsPerHour ?? this.#config.defaultMaxRunsPerHour,
       maxTokensPerRun: input.budget?.maxTokensPerRun ?? this.#config.defaultMaxTokensPerRun,
-      maxDailyCostUsd: input.budget?.maxDailyCostUsd ?? this.#config.defaultMaxDailyCostUsd,
+      maxDailyCostUsd:
+        input.budget?.maxDailyCostUsd ?? input.budget?.maxDailyCost ?? this.#config.defaultMaxDailyCostUsd,
     }
     assertValidBudget(budget)
     try {
@@ -262,6 +263,7 @@ export class CronTriggerEngine {
     triggerId: string,
     telemetry: RunNowTelemetry = {},
     approval?: ApprovalGate,
+    taskHandler?: (def: TriggerDefinition) => Promise<void> | void,
   ): Promise<TriggerRunRecord> {
     let def: TriggerDefinition
     try {
@@ -315,7 +317,7 @@ export class CronTriggerEngine {
         }
       }
 
-      return await this.#executeBudgeted(def, telemetry)
+      return await this.#executeBudgeted(def, telemetry, taskHandler)
     } catch (err) {
       if (err instanceof CronTriggerError && err.code !== 'E_TRIGGER_HMAC_INVALID') {
         this.#recordAudit(triggerId, 'error', err.message)
@@ -326,7 +328,11 @@ export class CronTriggerEngine {
     }
   }
 
-  async #executeBudgeted(def: TriggerDefinition, telemetry: RunNowTelemetry): Promise<TriggerRunRecord> {
+  async #executeBudgeted(
+    def: TriggerDefinition,
+    telemetry: RunNowTelemetry,
+    taskHandler?: (def: TriggerDefinition) => Promise<void> | void,
+  ): Promise<TriggerRunRecord> {
     if (!def.enabled) {
       return this.#recordAudit(def.triggerId, 'blocked_budget', def.pausedReason || 'Trigger is paused')
     }
@@ -355,8 +361,9 @@ export class CronTriggerEngine {
     this.#dailyCost.set(def.triggerId, { day: today, usd: spentToday + estCost })
 
     try {
-      if (telemetry.onExecute) {
-        await telemetry.onExecute(cloneTrigger(def))
+      const executor = taskHandler ?? telemetry.onExecute
+      if (executor) {
+        await executor(cloneTrigger(def))
       }
       const rec: TriggerRunRecord = {
         runId: `run-${randomUUID().slice(0, 8)}`,
@@ -372,7 +379,17 @@ export class CronTriggerEngine {
       return cloneRecord(rec)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      this.#recordAudit(def.triggerId, 'error', msg, estTokens, estCost)
+      const errRec: TriggerRunRecord = {
+        runId: `run-${randomUUID().slice(0, 8)}`,
+        triggerId: def.triggerId,
+        startedAt,
+        finishedAt: new Date().toISOString(),
+        status: 'error',
+        tokensUsed: estTokens,
+        costUsd: estCost,
+        reason: msg,
+      }
+      this.#history.push(errRec)
       throw err
     }
   }
