@@ -59,6 +59,7 @@ export interface CronTriggersConfig {
   readOnly: boolean
   webhookBindHost: '127.0.0.1'
   webhookSecret?: string
+  stateFilePath?: string
   replayWindowMs?: number
   debounceMs?: number
   defaultMaxRunsPerHour: number

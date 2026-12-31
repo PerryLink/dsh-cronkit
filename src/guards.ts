@@ -67,10 +67,10 @@ export function verifyWebhookHmacSha256(
   }
 
   const provided = signatureHex.replace(/^sha256=/i, '').trim()
-  const candidates = [payload]
-  if (options?.timestamp !== undefined) {
-    candidates.push(`${options.timestamp}.${payload}`)
-  }
+  // When a timestamp header is present, bind the HMAC strictly to timestamp + payload
+  // so attackers cannot strip/forge timestamps against a bare-payload signature.
+  const candidates =
+    options?.timestamp !== undefined ? [`${options.timestamp}.${payload}`] : [payload]
 
   let matched = false
   for (const input of candidates) {

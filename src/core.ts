@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, watch as fsWatch, type FSWatcher } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch as fsWatch, writeFileSync, type FSWatcher } from 'node:fs'
 import { createServer, type Server as HttpServer } from 'node:http'
+import { dirname } from 'node:path'
 import {
   CronTriggerError,
   DEFAULT_CRON_TRIGGERS_CONFIG,
@@ -82,13 +83,20 @@ export function matchesCronExpression(expr: string, date: Date): boolean {
   const fields = expr.trim().split(/\s+/)
   if (fields.length !== 5) return false
   const [minF, hourF, domF, monF, dowF] = fields
-  return (
-    matchCronField(minF, date.getMinutes(), 0, 59) &&
-    matchCronField(hourF, date.getHours(), 0, 23) &&
-    matchCronField(domF, date.getDate(), 1, 31) &&
-    matchCronField(monF, date.getMonth() + 1, 1, 12) &&
-    matchCronField(dowF, date.getDay(), 0, 6)
-  )
+  if (
+    !matchCronField(minF, date.getMinutes(), 0, 59) ||
+    !matchCronField(hourF, date.getHours(), 0, 23) ||
+    !matchCronField(monF, date.getMonth() + 1, 1, 12)
+  ) {
+    return false
+  }
+  const domWild = domF === '*'
+  const dowWild = dowF === '*'
+  const domMatch = matchCronField(domF, date.getDate(), 1, 31)
+  const dow = date.getDay()
+  const dowMatch = matchCronField(dowF, dow, 0, 7) || (dow === 0 && matchCronField(dowF, 7, 0, 7))
+  if (!domWild && !dowWild) return domMatch || dowMatch
+  return domMatch && dowMatch
 }
 
 export interface RunNowTelemetry {
@@ -128,6 +136,43 @@ export class CronTriggerEngine {
     this.#config = { ...DEFAULT_CRON_TRIGGERS_CONFIG, ...config }
     assertLoopbackBindHost(this.#config.webhookBindHost)
     this.#onTriggerFired = onTriggerFired
+    this.#loadPersistedState()
+  }
+
+  #loadPersistedState(): void {
+    const filePath = this.#config.stateFilePath
+    if (!filePath || !existsSync(filePath)) return
+    try {
+      const raw = JSON.parse(readFileSync(filePath, 'utf8')) as { triggers?: TriggerDefinition[] }
+      if (Array.isArray(raw?.triggers)) {
+        for (const def of raw.triggers) {
+          if (def && typeof def.triggerId === 'string' && typeof def.name === 'string') {
+            this.#triggers.set(def.triggerId, cloneTrigger(def))
+          }
+        }
+      }
+    } catch {
+      // Ignore corrupt persisted state rather than crashing plugin boot
+    }
+  }
+
+  #persistState(): void {
+    const filePath = this.#config.stateFilePath
+    if (!filePath) return
+    try {
+      mkdirSync(dirname(filePath), { recursive: true })
+      const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`
+      const payload = JSON.stringify({ version: 1, triggers: this.listTriggers() }, null, 2)
+      try {
+        writeFileSync(tmp, `${payload}\n`, 'utf8')
+        renameSync(tmp, filePath)
+      } catch (err) {
+        try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
+        throw err
+      }
+    } catch {
+      // Best-effort persistence
+    }
   }
 
   listTriggers(): TriggerDefinition[] {
@@ -158,6 +203,7 @@ export class CronTriggerEngine {
       costUsd,
       reason,
     }
+    if (this.#history.length >= 500) this.#history.shift()
     this.#history.push(rec)
     return cloneRecord(rec)
   }
@@ -215,6 +261,7 @@ export class CronTriggerEngine {
     }
 
     await this.#activateTriggerSource(def)
+    this.#persistState()
     this.#recordAudit(def.triggerId, 'ok', `created:${def.kind}`)
     return cloneTrigger(def)
   }
@@ -255,6 +302,7 @@ export class CronTriggerEngine {
       def.pausedReason = 'Paused by user'
       await this.#deactivateTriggerSource(triggerId)
     }
+    this.#persistState()
     this.#recordAudit(triggerId, 'ok', `toggled:enabled=${enabled}`)
     return cloneTrigger(def)
   }
@@ -373,7 +421,9 @@ export class CronTriggerEngine {
         status: 'ok',
         tokensUsed: estTokens,
         costUsd: estCost,
+        ...(!executor ? { reason: 'No task handler attached (dry execution)' } : {}),
       }
+      if (this.#history.length >= 500) this.#history.shift()
       this.#history.push(rec)
       await this.#onTriggerFired?.(cloneTrigger(def), cloneRecord(rec))
       return cloneRecord(rec)
@@ -389,6 +439,7 @@ export class CronTriggerEngine {
         costUsd: estCost,
         reason: msg,
       }
+      if (this.#history.length >= 500) this.#history.shift()
       this.#history.push(errRec)
       throw err
     }
@@ -419,7 +470,10 @@ export class CronTriggerEngine {
     }
     if (def.kind === 'fs-watch') {
       if (this.#watchers.has(def.triggerId)) return
-      if (!existsSync(def.scheduleOrPath)) return
+      if (!existsSync(def.scheduleOrPath)) {
+        this.#recordAudit(def.triggerId, 'error', `E_FS_WATCH_PATH_MISSING: ${def.scheduleOrPath}`)
+        return
+      }
       const watcher = fsWatch(def.scheduleOrPath, { persistent: false }, () => {
         const prev = this.#debounceTimers.get(def.triggerId)
         if (prev) clearTimeout(prev)
@@ -441,15 +495,36 @@ export class CronTriggerEngine {
       const host = assertLoopbackBindHost(this.#config.webhookBindHost)
       const requestedPort = /^\d+$/.test(def.scheduleOrPath.trim()) ? Number(def.scheduleOrPath.trim()) : 0
       const routePath = def.scheduleOrPath.startsWith('/') ? def.scheduleOrPath : '/webhook'
+      const MAX_WEBHOOK_BYTES = 1024 * 1024
       const server = createServer((req, res) => {
+        const reqPath = (req.url ?? '/').split('?')[0]
+        if (reqPath !== routePath) {
+          res.writeHead(404, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ error: 'Not Found' }))
+          return
+        }
         if (req.method !== 'POST') {
           res.writeHead(405, { 'content-type': 'application/json' })
           res.end(JSON.stringify({ error: 'Method Not Allowed' }))
           return
         }
         const chunks: Buffer[] = []
-        req.on('data', (c: Buffer) => chunks.push(c))
+        let totalBytes = 0
+        let tooLarge = false
+        req.on('data', (c: Buffer) => {
+          if (tooLarge) return
+          totalBytes += c.length
+          if (totalBytes > MAX_WEBHOOK_BYTES) {
+            tooLarge = true
+            req.pause()
+            res.writeHead(413, { 'content-type': 'application/json' })
+            res.end(JSON.stringify({ error: 'Payload Too Large' }))
+            return
+          }
+          chunks.push(c)
+        })
         req.on('end', () => {
+          if (tooLarge) return
           const payload = Buffer.concat(chunks).toString('utf8')
           const sig = String(req.headers['x-hub-signature-256'] ?? req.headers['x-signature-256'] ?? req.headers['x-dsh-signature-256'] ?? '')
           const tsHeader = req.headers['x-webhook-timestamp']
@@ -468,8 +543,19 @@ export class CronTriggerEngine {
             return
           }
           void this.#fireFromBackgroundSource(def.triggerId).then(() => {
+            const latest = this.#history[this.#history.length - 1]
+            if (latest && latest.triggerId === def.triggerId && latest.status === 'blocked_budget') {
+              res.writeHead(429, { 'content-type': 'application/json' })
+              res.end(JSON.stringify({ ok: false, error: latest.reason, triggerId: def.triggerId }))
+              return
+            }
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ ok: true, triggerId: def.triggerId }))
+          }).catch(() => {
+            if (!res.headersSent) {
+              res.writeHead(500, { 'content-type': 'application/json' })
+              res.end(JSON.stringify({ ok: false, error: 'Trigger execution failed' }))
+            }
           })
         })
       })
@@ -493,7 +579,7 @@ export class CronTriggerEngine {
     if (this.#cronTimer) return
     this.#cronTimer = setInterval(() => {
       const now = new Date()
-      const minuteKey = `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}-${now.getUTCHours()}-${now.getUTCMinutes()}`
+      const minuteKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}`
       for (const def of this.#triggers.values()) {
         if (!def.enabled || def.kind !== 'cron') continue
         if (this.#lastCronMinute.get(def.triggerId) === minuteKey) continue
