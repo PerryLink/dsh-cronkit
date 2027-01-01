@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "本地事件触发器与预算熔断",
-    "description": "支持 Cron、防抖 fs.watch 与本地回环 HMAC-SHA256 Webhook，强制预算熔断与死循环防重入锁。"
+    "description": "支持 POSIX Cron、防抖 fs.watch 与本机回环 HMAC-SHA256 Webhook，零外网出口，强制小时/Token/日费用熔断与防重入锁。",
+    "detail": "docs/MARKET-zh.md"
   }
 }

@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Cron & Event Triggers",
-    "description": "Local Cron, fs.watch, and loopback HMAC webhook triggers with strict budget circuit breakers and re-entrancy locks."
+    "description": "Local POSIX Cron, debounced fs.watch, and 127.0.0.1 HMAC-SHA256 webhook triggers with zero outbound egress, budget circuit breakers, and re-entrancy locks.",
+    "detail": "docs/MARKET-en.md"
   }
 }

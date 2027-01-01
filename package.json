@@ -36,7 +36,6 @@
     "capabilities": [
       "tools:register",
       "fs:read",
-      "network:egress",
       "tools:trigger_list",
       "tools:trigger_create",
       "tools:trigger_toggle",
