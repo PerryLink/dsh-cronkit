@@ -10,6 +10,10 @@
 
 </div>
 
+<!-- automd:compat -->
+> 相容性：DSH `>=0.4.0-rc.1 <0.5.0-0`（相容 `0.4.1-alpha.1` PTC 預設模式） · Node `^24.22.3 || >=26.13.1` · `Apache-2.0` · 零執行期依賴
+<!-- /automd:compat -->
+
 ## 痛點與定位
 
 讓 Agent 回應定時任務、本地檔案變更或本機 Webhook 時，最常見的風險是觸發器失控循環耗盡 Token 額度，或誤將 Webhook 埠暴露至公網。`dsh-cronkit`（`perrylink-cron-triggers`）為每條觸發器強制綁定每小時次數、單次 Token 與每日費用上限及防重入鎖，預設採唯讀模式並僅監聽 `127.0.0.1`。
@@ -38,7 +42,7 @@
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. 設定 `cordis.patch.yml` 並查詢觸發器
+### 2. 最小設定（`cordis.patch.yml`）
 
 ```yaml
 - insert:
@@ -53,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-安裝後可直接呼叫 `trigger_list` 查看觸發器與熔斷配額狀態，並以 `trigger_history` 檢視近期執行審計。
+### 3. 在對話中驗證
+
+安裝後可直接呼叫 `trigger_list` 查看觸發器與熔斷配額狀態，並以 `trigger_history` 檢視近期執行審計（兩項唯讀工具皆標註 `isConcurrencySafe`）。
 
 ## 工具清單
 

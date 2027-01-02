@@ -42,7 +42,7 @@
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. 配置 `cordis.patch.yml` 并查询触发器
+### 2. 最小配置（`cordis.patch.yml`）
 
 ```yaml
 - insert:
@@ -57,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-安装后可直接调用 `trigger_list` 查看当前触发器与熔断配额状态，并用 `trigger_history` 查看最近执行审计。
+### 3. 在会话中验证
+
+安装后可直接调用 `trigger_list` 查看当前触发器与熔断配额状态，并用 `trigger_history` 查看最近执行审计（两项只读工具均标注 `isConcurrencySafe`）。
 
 ## 工具清单
 

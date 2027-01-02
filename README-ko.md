@@ -10,6 +10,10 @@
 
 </div>
 
+<!-- automd:compat -->
+> 호환성: DSH `>=0.4.0-rc.1 <0.5.0-0` (`0.4.1-alpha.1` PTC 기본 모드 호환) · Node `^24.22.3 || >=26.13.1` · `Apache-2.0` · 런타임 의존성 없음
+<!-- /automd:compat -->
+
 ## 배경과 포지셔닝
 
 에이전트를 크론 스케줄, 파일 감시 또는 로컬 Webhook에 연결할 때 가드레일이 없으면 무한 루프로 토큰 비용이 급증하거나 로컬 Webhook 포트가 외부에 노출될 수 있습니다. `dsh-cronkit`(`perrylink-cron-triggers`)은 모든 트리거에 시간당 실행 횟수, 회당 토큰, 일일 비용 상한 및 재진입 잠금을 강제하며 기본값은 읽기 전용과 `127.0.0.1` 전용 바인딩입니다.
@@ -38,7 +42,7 @@
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. `cordis.patch.yml` 설정 및 트리거 조회
+### 2. 최소 설정 (`cordis.patch.yml`)
 
 ```yaml
 - insert:
@@ -53,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-설치 후 `trigger_list`로 등록된 트리거와 예산 상태를 확인하고 `trigger_history`로 최근 실행 감사 로그를 조회할 수 있습니다.
+### 3. 세션에서 동작 확인
+
+설치 후 `trigger_list`로 등록된 트리거와 예산 상태를 확인하고 `trigger_history`로 최근 실행 감사 로그를 조회할 수 있습니다(두 읽기 전용 도구 모두 `isConcurrencySafe` 표시).
 
 ## 도구 목록
 

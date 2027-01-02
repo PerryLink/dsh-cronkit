@@ -42,7 +42,7 @@ Connecting an agent to cron schedules, filesystem watchers, or webhooks without 
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. Configure `cordis.patch.yml` & Inspect Triggers
+### 2. Minimal Configuration (`cordis.patch.yml`)
 
 ```yaml
 - insert:
@@ -57,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-Call `trigger_list` to inspect active triggers and circuit-breaker quotas, and `trigger_history` to review recent execution audits.
+### 3. Verify in Session
+
+Call `trigger_list` to inspect active triggers and circuit-breaker quotas, and `trigger_history` to review recent execution audits (both read-only tools are marked `isConcurrencySafe`).
 
 ## Tool Reference
 

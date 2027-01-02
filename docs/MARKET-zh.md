@@ -66,3 +66,8 @@ dsh plugin --profile <name> add dsh-cronkit
 | `defaultMaxRunsPerHour` | `12` | 每小时最大触发次数上限 |
 | `defaultMaxTokensPerRun` | `16000` | 单次触发最大 Token 上限 |
 | `defaultMaxDailyCostUsd` | `2.0` | 每日最大费用上限（美元） |
+
+## 安全与隐私边界
+
+- **零外网出口与回环隔离**：插件不发起任何外部网络请求；Webhook 严格绑定 `127.0.0.1` 并强制校验 HMAC-SHA256 与时间戳防重放，单请求体上限 1 MiB。
+- **三层只读与硬熔断兜底**：默认 `readOnly: true` 隐藏写工具并在 `tools/pre-execute` 拦截绕过；写模式所有变更须经 Fail-Closed `ctx.approval`，且每条触发器均受小时频次、单次 Token、日费用上限与防重入锁约束。

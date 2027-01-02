@@ -10,6 +10,10 @@
 
 </div>
 
+<!-- automd:compat -->
+> 互換性：DSH `>=0.4.0-rc.1 <0.5.0-0`（`0.4.1-alpha.1` PTC デフォルトモード対応） · Node `^24.22.3 || >=26.13.1` · `Apache-2.0` · ランタイム依存ゼロ
+<!-- /automd:compat -->
+
 ## 課題と位置づけ
 
 エージェントを定期実行・ファイル監視・Webhook に接続する際、制御を欠くと無限ループでトークン予算を消費したり、ローカル Webhook を外部へ誤公開するリスクがあります。`dsh-cronkit`（`perrylink-cron-triggers`）は全トリガーに時間あたり実行回数・1 回あたりトークン・日次コスト上限と再入ロックを強制適用し、既定で読み取り専用かつ `127.0.0.1` のみにバインドします。
@@ -38,7 +42,7 @@
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. `cordis.patch.yml` を設定して確認
+### 2. 最小構成（`cordis.patch.yml`）
 
 ```yaml
 - insert:
@@ -53,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-導入後は `trigger_list` で登録済みトリガーと予算残量を確認し、`trigger_history` で直近の監査ログを参照できます。
+### 3. セッションで動作確認
+
+導入後は `trigger_list` で登録済みトリガーと予算残量を確認し、`trigger_history` で直近の監査ログを参照できます（いずれも読み取り専用かつ `isConcurrencySafe` 対応）。
 
 ## ツール一覧
 

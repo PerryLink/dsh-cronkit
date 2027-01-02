@@ -10,6 +10,10 @@ Aktuelle Version `v0.2.1` · `DSH >=0.3.0-rc.4 <0.5.0-0` · `Node ^24.22.3 || >=
 
 </div>
 
+<!-- automd:compat -->
+> Kompatibilität: DSH `>=0.4.0-rc.1 <0.5.0-0` (kompatibel mit dem PTC-Standardmodus in `0.4.1-alpha.1`) · Node `^24.22.3 || >=26.13.1` · `Apache-2.0` · Keine Laufzeitabhängigkeiten
+<!-- /automd:compat -->
+
 ## Problem und Positionierung
 
 Wer einen Agenten ohne Leitplanken an Cron-Jobs, Dateisystem-Watcher oder Webhooks anbindet, riskiert unkontrollierte Token-Schleifen oder versehentlich öffentlich erreichbare Webhook-Ports. `dsh-cronkit` (`perrylink-cron-triggers`) koppelt jeden Trigger zwingend an stündliche Ausführungsgrenzen, Token-Limits pro Lauf, Tageskosten-Obergrenzen und eine Wiedereintrittssperre – standardmäßig schreibgeschützt und ausschließlich an `127.0.0.1` gebunden.
@@ -38,7 +42,7 @@ Wer einen Agenten ohne Leitplanken an Cron-Jobs, Dateisystem-Watcher oder Webhoo
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. `cordis.patch.yml` konfigurieren und Trigger prüfen
+### 2. Minimalkonfiguration (`cordis.patch.yml`)
 
 ```yaml
 - insert:
@@ -53,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-Nutze `trigger_list` für registrierte Trigger samt Quotenstatus und `trigger_history` für das jüngste Ausführungs-Audit.
+### 3. In der Sitzung prüfen
+
+Nutze `trigger_list` für registrierte Trigger samt Quotenstatus und `trigger_history` für das jüngste Ausführungs-Audit (beide Lese-Tools sind als `isConcurrencySafe` markiert).
 
 ## Tool-Übersicht
 

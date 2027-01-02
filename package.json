@@ -23,9 +23,12 @@
     "icon.svg",
     "locale/*.json",
     "docs/*.md",
+    "!docs/README-vNext-draft.md",
+    "!docs/SCREENSHOT-STORYBOARD.md",
     "docs/assets/*.svg",
     "README.md",
     "README-*.md",
+    "!README-zh.md",
     "LICENSE"
   ],
   "dsh": {
@@ -83,6 +86,7 @@
   "packageManager": "pnpm@11.28.5",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "pnpm run build && node --test test/*.test.ts",
     "gate": "node scripts/gate.mjs",

@@ -66,3 +66,8 @@ Call `trigger_list` to inspect active triggers and circuit-breaker quotas, or `t
 | `defaultMaxRunsPerHour` | `12` | Default hourly run cap per trigger |
 | `defaultMaxTokensPerRun` | `16000` | Default per-run token cap |
 | `defaultMaxDailyCostUsd` | `2.0` | Default daily spend cap (USD) |
+
+## Security & Privacy Boundaries
+
+- **Zero outbound egress & loopback isolation**: The plugin makes no external network calls; local webhooks bind strictly to `127.0.0.1` with mandatory HMAC-SHA256 + timestamp anti-replay verification and a 1 MiB body limit.
+- **Three-layer read-only & circuit-breaker guard**: Default `readOnly: true` hides write tools and blocks bypasses at `tools/pre-execute`; write-mode mutations require Fail-Closed `ctx.approval`, and every trigger is bounded by hourly run, per-run token, daily cost caps, and a re-entrancy lock.

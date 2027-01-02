@@ -10,6 +10,10 @@ Versión actual `v0.2.1` · `DSH >=0.3.0-rc.4 <0.5.0-0` · `Node ^24.22.3 || >=2
 
 </div>
 
+<!-- automd:compat -->
+> Compatibilidad: DSH `>=0.4.0-rc.1 <0.5.0-0` (compatible con modo PTC predeterminado en `0.4.1-alpha.1`) · Node `^24.22.3 || >=26.13.1` · `Apache-2.0` · Sin dependencias en tiempo de ejecución
+<!-- /automd:compat -->
+
 ## Problema y enfoque
 
 Conectar un agente a tareas programadas, vigilancia de archivos o webhooks sin salvaguardas puede provocar bucles de consumo descontrolado de tokens o exponer accidentalmente un puerto local a la red. `dsh-cronkit` (`perrylink-cron-triggers`) impone límites obligatorios de ejecuciones por hora, tokens por ejecución, coste diario y bloqueo anti-reentrada en cada disparador, operando en modo solo lectura y enlazado únicamente a `127.0.0.1` por defecto.
@@ -38,7 +42,7 @@ Conectar un agente a tareas programadas, vigilancia de archivos o webhooks sin s
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. Configurar `cordis.patch.yml` y consultar disparadores
+### 2. Configuración mínima (`cordis.patch.yml`)
 
 ```yaml
 - insert:
@@ -53,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-Usa `trigger_list` para inspeccionar disparadores y cuotas activas, y `trigger_history` para revisar el registro de auditoría reciente.
+### 3. Verificar en sesión
+
+Usa `trigger_list` para inspeccionar disparadores y cuotas activas, y `trigger_history` para revisar el registro de auditoría reciente (ambas herramientas de solo lectura están marcadas como `isConcurrencySafe`).
 
 ## Herramientas
 

@@ -10,6 +10,10 @@ Versão atual `v0.2.1` · `DSH >=0.3.0-rc.4 <0.5.0-0` · `Node ^24.22.3 || >=26.
 
 </div>
 
+<!-- automd:compat -->
+> Compatibilidade: DSH `>=0.4.0-rc.1 <0.5.0-0` (compatível com o modo padrão PTC em `0.4.1-alpha.1`) · Node `^24.22.3 || >=26.13.1` · `Apache-2.0` · Zero dependências de execução
+<!-- /automd:compat -->
+
 ## Problema e posicionamento
 
 Conectar um agente a tarefas Cron, monitoramento de arquivos ou webhooks sem travas pode causar loops de gasto infinito de tokens ou expor uma porta local à rede. O `dsh-cronkit` (`perrylink-cron-triggers`) vincula limites obrigatórios de execuções por hora, tokens por execução, custo diário e trava anti-reentrada a cada gatilho, rodando por padrão em modo somente leitura e ligado apenas a `127.0.0.1`.
@@ -38,7 +42,7 @@ Conectar um agente a tarefas Cron, monitoramento de arquivos ou webhooks sem tra
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. Configurar `cordis.patch.yml` e consultar gatilhos
+### 2. Configuração mínima (`cordis.patch.yml`)
 
 ```yaml
 - insert:
@@ -53,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-Use `trigger_list` para inspecionar gatilhos e cotas ativas e `trigger_history` para consultar o log de auditoria recente.
+### 3. Verificar na sessão
+
+Use `trigger_list` para inspecionar gatilhos e cotas ativas e `trigger_history` para consultar o log de auditoria recente (ambas as ferramentas somente leitura são marcadas como `isConcurrencySafe`).
 
 ## Ferramentas
 

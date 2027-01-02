@@ -10,6 +10,10 @@ Version actuelle `v0.2.1` · `DSH >=0.3.0-rc.4 <0.5.0-0` · `Node ^24.22.3 || >=
 
 </div>
 
+<!-- automd:compat -->
+> Compatibilité : DSH `>=0.4.0-rc.1 <0.5.0-0` (compatible avec le mode PTC par défaut de `0.4.1-alpha.1`) · Node `^24.22.3 || >=26.13.1` · `Apache-2.0` · Zéro dépendance d'exécution
+<!-- /automd:compat -->
+
 ## Problème et positionnement
 
 Relier un agent à des tâches Cron, des surveillances de fichiers ou des webhooks sans garde-fous expose à des boucles de consommation de jetons incontrôlées ou à l'exposition accidentelle d'un port local. `dsh-cronkit` (`perrylink-cron-triggers`) impose à chaque déclencheur des plafonds horaires, de jetons par exécution, de coût quotidien et un verrou anti-réentrance, tout en démarrant en lecture seule et lié uniquement à `127.0.0.1`.
@@ -38,7 +42,7 @@ Relier un agent à des tâches Cron, des surveillances de fichiers ou des webhoo
 dsh plugin --profile <name> add dsh-cronkit
 ```
 
-### 2. Configurer `cordis.patch.yml` et consulter les déclencheurs
+### 2. Configuration minimale (`cordis.patch.yml`)
 
 ```yaml
 - insert:
@@ -53,7 +57,9 @@ dsh plugin --profile <name> add dsh-cronkit
         defaultMaxDailyCostUsd: 2.0
 ```
 
-Appelez `trigger_list` pour voir les déclencheurs et quotas actifs, et `trigger_history` pour inspecter l'audit récent.
+### 3. Vérifier en session
+
+Appelez `trigger_list` pour voir les déclencheurs et quotas actifs, et `trigger_history` pour inspecter l'audit récent (les deux outils en lecture seule sont marqués `isConcurrencySafe`).
 
 ## Outils disponibles
 
